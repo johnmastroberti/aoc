@@ -3,6 +3,8 @@ const Io = std.Io;
 
 const aoc = @import("aoc");
 const day1 = @import("day1.zig");
+const day2 = @import("day2.zig");
+const day3 = @import("day3.zig");
 
 pub fn main(init: std.process.Init) !void {
     // This is appropriate for anything that lives as long as the process.
@@ -20,6 +22,8 @@ pub fn main(init: std.process.Init) !void {
 
     const days = [_]type{
         day1,
+        day2,
+        day3,
     };
     try stdout_writer.print("Day\tPart 1\tPart 2\n", .{});
     inline for (days, 1..) |Day, N| {

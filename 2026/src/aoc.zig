@@ -31,13 +31,30 @@ pub fn reduce(comptime T: type, values: []const T, init: anytype,
     context: anytype,
     op: ?fn(@TypeOf(context), @TypeOf(init), T) @TypeOf(init)) @TypeOf(init) {
     const plus = op orelse struct {
-        fn inner(_: @TypeOf(context), lhs:@TypeOf(init), rhs:T) T {
+        fn inner(_: @TypeOf(context), lhs:@TypeOf(init), rhs:T) @TypeOf(init) {
             return lhs + rhs;
         }
     }.inner;
     var result = init;
     for (values) |value| {
         result = plus(context, result, value);
+    }
+    return result;
+}
+
+pub fn adjacent_transform_reduce(
+    comptime T: type, values: []const T,
+    init: anytype, 
+    adj_op: fn(T, T) T, 
+    reduce_op: ?fn(@TypeOf(init), T) @TypeOf(init)) @TypeOf(init) {
+    const plus = reduce_op orelse struct {
+        fn inner(lhs:@TypeOf(init), rhs:T) @TypeOf(init) {
+            return lhs + rhs;
+        }
+    }.inner;
+    var result = init;
+    for (0..(values.len-1)) |n| {
+        result = plus(result, adj_op(values[n], values[n+1]));
     }
     return result;
 }
