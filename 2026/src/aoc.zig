@@ -59,17 +59,19 @@ pub fn adjacent_transform_reduce(
     return result;
 }
 
-/// This is a documentation comment to explain the `printAnotherMessage` function below.
-///
-/// Accepting an `Io.Writer` instance is a handy way to write reusable code.
-pub fn printAnotherMessage(writer: *Io.Writer) Io.Writer.Error!void {
-    try writer.print("Run `zig build test` to run the tests.\n", .{});
-}
+pub fn unique(comptime T: type, values: []T) []T {
+    // Moves repeated duplicate elements of values to the end of
+    // the slice. Returns the sub-slice that has duplicate values
+    // removed.
+    if (values.len < 2) return values;
 
-pub fn add(a: i32, b: i32) i32 {
-    return a + b;
-}
-
-test "basic add functionality" {
-    try std.testing.expect(add(3, 7) == 10);
+    var n: usize = 0;
+    for (0..(values.len-1)) |_| {
+        if (values[n] != values[n+1]) {
+            n += 1;
+            continue;
+        }
+        std.mem.rotate(T, values[(n+1)..values.len], 1);
+    }
+    return values[0..(n+1)];
 }
