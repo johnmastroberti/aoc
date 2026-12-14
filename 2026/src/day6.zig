@@ -110,6 +110,10 @@ pub fn part1(graph: ParseOut, gpa: std.mem.Allocator) !u64 {
 pub fn part2(graph: ParseOut, gpa: std.mem.Allocator) u64 {
     _ = graph;
     _ = gpa;
+    // Flood from IDs 1, 2, 3 to ID 2026
+    // Number of generations required is the taxicab distance metric from
+    // 1,2,3 to 2026
+    // System of equations for coordinates of 2026
     return 0;
 }
 
