@@ -20,6 +20,7 @@ const GridGraph = struct {
                     continue;
                 } else {
                     c_ptr.* = to;
+                    return;
                 }
             }
             return Error.TooManyEdges;
@@ -54,18 +55,56 @@ const GridGraph = struct {
 const ParseOut = GridGraph;
 
 pub fn parse(input: []const u8, gpa: std.mem.Allocator) !ParseOut {
-    _ = input;
+    const ParseError = error { BadFormat };
     var graph: GridGraph = .{};
     errdefer graph.deinit(gpa);
-    try graph.insert(gpa,1,2);
-    try graph.insert(gpa,3,4);
+    var lines = std.mem.splitScalar(u8, input, '\n');
+    while (lines.next()) |line| {
+        if (line.len == 0) continue;
+        const dash = std.mem.findScalar(u8, line, '-') orelse return ParseError.BadFormat;
+        const from = try std.fmt.parseInt(u32, line[0..dash], 10);
+        const tolist = line[dash+1..line.len];
+        var to_it = std.mem.splitScalar(u8, tolist, ',');
+        while (to_it.next()) |to_str| {
+            const to = try std.fmt.parseInt(u32, to_str, 10);
+            graph.insert(gpa, from, to) catch |err| {
+                std.debug.print("Insert failed on {}, {}\n", .{from, to});
+                return err;
+            };
+        }
+    }
+
     return graph;
 }
 
-pub fn part1(graph: ParseOut, gpa: std.mem.Allocator) u64 {
-    _ = gpa;
-    const corners: [4]u32 = graph.corners() catch @splat(0);
-    return corners[0];
+pub fn part1(graph: ParseOut, gpa: std.mem.Allocator) !u64 {
+    const corners = try graph.corners();
+    var visited: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    defer visited.deinit(gpa);
+    var to_visit: std.Deque(u32) = .empty;
+    defer to_visit.deinit(gpa);
+    var to_visit_set: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    defer to_visit_set.deinit(gpa);
+    for (corners) |c| {
+        try to_visit.pushBack(gpa, c);
+        try to_visit_set.put(gpa, c, {});
+    }
+    var last_visited: u32 = undefined;
+    while (to_visit.popFront()) |node| {
+        _ = to_visit_set.remove(node);
+        for (graph.nodes.get(node).?) |connection| {
+            if (connection) |c| {
+                if (!visited.contains(c) and !to_visit_set.contains(c)) {
+                    try to_visit.pushBack(gpa, c);
+                    try to_visit_set.put(gpa, c, {});
+                }
+            }
+        }
+        try visited.put(gpa, node, {});
+        last_visited = node;
+    }
+
+    return last_visited;
 }
 
 pub fn part2(graph: ParseOut, gpa: std.mem.Allocator) u64 {

@@ -22,9 +22,18 @@ pub fn runDay(comptime Day: type, day_num: u32, gpa: std.mem.Allocator, io: std.
     defer text.deinit(gpa);
     var input = try Day.parse(text.items, gpa);
     defer input.deinit(gpa);
-    const part1 = Day.part1(input, gpa);
-    const part2 = Day.part2(input, gpa);
+    const part1 = try call_part(Day.part1, input, gpa);
+    const part2 = try call_part(Day.part2, input, gpa);
     return .{part1, part2};
+}
+
+fn call_part(comptime partfn: anytype, input: anytype, gpa: anytype) !u64 {
+    const Part = @typeInfo(@TypeOf(partfn));
+    if (Part.@"fn".return_type.? == u64) {
+        return partfn(input, gpa);
+    } else {
+        return try partfn(input, gpa);
+    }
 }
 
 pub fn reduce(comptime T: type, values: []const T, init: anytype, 
