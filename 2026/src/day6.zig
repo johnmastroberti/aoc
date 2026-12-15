@@ -79,17 +79,48 @@ pub fn parse(input: []const u8, gpa: std.mem.Allocator) !ParseOut {
 
 pub fn part1(graph: ParseOut, gpa: std.mem.Allocator) !u64 {
     const corners = try graph.corners();
-    var visited: std.AutoHashMapUnmanaged(u32, void) = .empty;
-    defer visited.deinit(gpa);
+    var scores = try flood_fill(graph, gpa, &corners);
+    defer scores.deinit(gpa);
+
+    var max_id: u32 = 0;
+    var max_score: u32 = 0;
+    var it = scores.iterator();
+    while (it.next()) |entry| {
+        if (entry.value_ptr.* > max_score) {
+            max_score = entry.value_ptr.*;
+            max_id = entry.key_ptr.*;
+        }
+    }
+
+    return max_id;
+}
+
+pub fn part2(graph: ParseOut, gpa: std.mem.Allocator) !u64 {
+    // Flood from IDs 1, 2, 3 to ID 2026
+    // Number of generations required is the taxicab distance metric from
+    // 1,2,3 to 2026
+    // System of equations for coordinates of 2026
+    _ = try flood_fill(graph, gpa, &[_]u32{2026});
+    // Not enough information from this method to settle on a unique solution
+    // I got 8 possible solutions, tried them all until I found the correct one
+    return 0;
+}
+
+fn flood_fill(graph: ParseOut, gpa: std.mem.Allocator, origins: []const u32) 
+    !std.AutoHashMapUnmanaged(u32, u32) {
+    // Floods graph from each ID in origins, and return a hash map with the
+    // distance of each ID from the closest origin point
+    var visited: std.AutoHashMapUnmanaged(u32, u32) = .empty;
+    errdefer visited.deinit(gpa);
     var to_visit: std.Deque(u32) = .empty;
     defer to_visit.deinit(gpa);
     var to_visit_set: std.AutoHashMapUnmanaged(u32, void) = .empty;
     defer to_visit_set.deinit(gpa);
-    for (corners) |c| {
-        try to_visit.pushBack(gpa, c);
-        try to_visit_set.put(gpa, c, {});
+    for (origins) |o| {
+        try to_visit.pushBack(gpa, o);
+        try to_visit_set.put(gpa, o, {});
+        try visited.put(gpa, o, 0);
     }
-    var last_visited: u32 = undefined;
     while (to_visit.popFront()) |node| {
         _ = to_visit_set.remove(node);
         for (graph.nodes.get(node).?) |connection| {
@@ -97,23 +128,12 @@ pub fn part1(graph: ParseOut, gpa: std.mem.Allocator) !u64 {
                 if (!visited.contains(c) and !to_visit_set.contains(c)) {
                     try to_visit.pushBack(gpa, c);
                     try to_visit_set.put(gpa, c, {});
+                    try visited.put(gpa, c, visited.get(node).? + 1);
                 }
             }
         }
-        try visited.put(gpa, node, {});
-        last_visited = node;
     }
 
-    return last_visited;
-}
-
-pub fn part2(graph: ParseOut, gpa: std.mem.Allocator) u64 {
-    _ = graph;
-    _ = gpa;
-    // Flood from IDs 1, 2, 3 to ID 2026
-    // Number of generations required is the taxicab distance metric from
-    // 1,2,3 to 2026
-    // System of equations for coordinates of 2026
-    return 0;
+    return visited;
 }
 

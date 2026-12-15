@@ -15,7 +15,9 @@ pub fn readFile(filename: []const u8, gpa: std.mem.Allocator, io: std.Io) !std.A
     return contents;
 }
 
-pub fn runDay(comptime Day: type, day_num: u32, gpa: std.mem.Allocator, io: std.Io) !struct{u64, u64} {
+pub fn runDay(comptime Day: type, day_num: u32, gpa: std.mem.Allocator, io: std.Io) 
+    !struct{UnwrappedReturnType(@TypeOf(Day.part1)),
+        UnwrappedReturnType(@TypeOf(Day.part2))} {
     var buffer: [1024]u8 = undefined;
     const filename = try std.mem.print(&buffer, "input/day{}.txt", .{day_num});
     var text = try readFile(filename, gpa, io);
@@ -27,7 +29,19 @@ pub fn runDay(comptime Day: type, day_num: u32, gpa: std.mem.Allocator, io: std.
     return .{part1, part2};
 }
 
-fn call_part(comptime partfn: anytype, input: anytype, gpa: anytype) !u64 {
+fn UnwrappedReturnType(F: type) type {
+    const R = switch (@typeInfo(F)) {
+        .@"fn" => |fun| fun.return_type orelse unreachable,
+        else => unreachable,
+    };
+    return switch (@typeInfo(R)) {
+        .error_union => |E| E.payload,
+        else => R
+    };
+}
+
+fn call_part(comptime partfn: anytype, input: anytype, gpa: anytype) 
+    !UnwrappedReturnType(@TypeOf(partfn)) {
     const Part = @typeInfo(@TypeOf(partfn));
     if (Part.@"fn".return_type.? == u64) {
         return partfn(input, gpa);
