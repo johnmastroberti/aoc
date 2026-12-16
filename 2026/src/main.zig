@@ -9,6 +9,7 @@ const day4 = @import("day4.zig");
 const day5 = @import("day5.zig");
 const day6 = @import("day6.zig");
 const day7 = @import("day7.zig");
+const day8 = @import("day8.zig");
 
 pub fn main(init: std.process.Init) !void {
     const arena: std.mem.Allocator = init.arena.allocator();
@@ -27,6 +28,7 @@ pub fn main(init: std.process.Init) !void {
         day5,
         day6,
         day7,
+        day8,
     };
     try stdout_writer.print("Day\tPart 1\tPart 2\n", .{});
     inline for (days, 1..) |Day, N| {

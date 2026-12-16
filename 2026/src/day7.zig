@@ -201,9 +201,9 @@ fn locate_backup(input: ParseOut, item: Str,
             }
         }
     }
-    std.debug.print("Failed on {s}\n", .{item.str()});
-    print(using.*);
-    std.debug.print("\n", .{});
+    // std.debug.print("Failed on {s}\n", .{item.str()});
+    // print(using.*);
+    // std.debug.print("\n", .{});
     return LError.ItemNotFound;
 }
 
@@ -234,11 +234,11 @@ fn locate_all(input: std.ArrayList(struct{Str, Relation}), gpa: std.mem.Allocato
                     } else if (locations.contains(base)) {
                         try locations.put(gpa, from[1], 
                             from[0].invert().plus(locations.get(base).?));
-                        std.debug.print("Located {s} via from\n", .{from[1].str()});
+                        // std.debug.print("Located {s} via from\n", .{from[1].str()});
                     } else if (locations.contains(from[1])) {
                         try locations.put(gpa, base, 
                             from[0].plus(locations.get(from[1]).?));
-                        std.debug.print("Located {s} via from\n", .{base.str()});
+                        // std.debug.print("Located {s} via from\n", .{base.str()});
                     }
                 },
                 .between => |between| {
@@ -250,21 +250,21 @@ fn locate_all(input: std.ArrayList(struct{Str, Relation}), gpa: std.mem.Allocato
                     } else if (B != null and P1 != null) {
                         try locations.put(gpa, between[1],
                             B.?.plus(B.?).plus(P1.?.invert()));
-                        std.debug.print("Located {s} via between\n", .{between[1].str()});
+                        // std.debug.print("Located {s} via between\n", .{between[1].str()});
                     } else if (B != null and P2 != null) {
                         try locations.put(gpa, between[0],
                             B.?.plus(B.?).plus(P2.?.invert()));
-                        std.debug.print("Located {s} via between\n", .{between[0].str()});
+                        // std.debug.print("Located {s} via between\n", .{between[0].str()});
                     } else if (P1 != null and P2 != null) {
                         try locations.put(gpa, base,
                             Vec2.split(P1.?, P2.?));
-                        std.debug.print("Located {s} via between\n", .{base.str()});
+                        // std.debug.print("Located {s} via between\n", .{base.str()});
                     }
                 }
             }
         }
-        std.debug.print("Found {} new locations\n", 
-            .{locations.count() - prev_count});
+        // std.debug.print("Found {} new locations\n", 
+            // .{locations.count() - prev_count});
     }
 
     return locations;
