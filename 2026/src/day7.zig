@@ -101,41 +101,72 @@ const Relation = union(enum) {
     }
 };
 
-const ParseOut = std.AutoHashMapUnmanaged(Str, Relation);
+const ParseOut = std.AutoHashMapUnmanaged(Str, Vec2);
 
 pub fn parse(input: []const u8, gpa: std.mem.Allocator) !ParseOut {
-    var items: ParseOut = .empty;
-    errdefer items.deinit(gpa);
+    var items: std.ArrayList(struct{Str, Relation}) = .empty;
+    defer items.deinit(gpa);
 
     var lines = std.mem.splitScalar(u8, input, '\n');
     while (lines.next()) |line| {
         if (line.len == 0) continue;
         const s, const r = try Relation.parse(line);
-        try items.put(gpa, s, r);
+        try items.append(gpa, .{s, r});
     }
 
-    return items;
+    // Check for betweens that indicate equality
+    var to_add: std.ArrayList(struct{Str, Str}) = .empty;
+    defer to_add.deinit(gpa);
+    for (0..items.items.len) |i| {
+        for ((i+1)..items.items.len) |j| {
+            const base1, const rel1 = items.items[i];
+            const base2, const rel2 = items.items[j];
+            switch (rel1) {
+                .between => |b1| switch (rel2) {
+                    .between => |b2| {
+                        if (base1.eql(base2)) {
+                            if (b1[0].eql(b2[0])) {
+                                try to_add.append(gpa, .{b1[1], b2[1]});
+                            } else if (b1[1].eql(b2[1])) {
+                                try to_add.append(gpa, .{b1[0], b2[0]});
+                            } else if (b1[0].eql(b2[1])) {
+                                try to_add.append(gpa, .{b1[1], b2[0]});
+                            } else if (b1[1].eql(b2[0])) {
+                                try to_add.append(gpa, .{b1[0], b2[1]});
+                            }
+                        } else if (
+                            (b1[0].eql(b2[0]) and b1[1].eql(b2[1])) or 
+                            (b1[0].eql(b2[1]) and b1[1].eql(b2[0]))) {
+                            try to_add.append(gpa, .{base1, base2});
+                        }
+                    },
+                    else => continue,
+                },
+                else => continue,
+            }
+        }
+    }
+    for (to_add.items) |p| {
+        try items.append(gpa, .{ p[0], .{ .from = .{ .{ .x = 0, .y = 0 }, p[1] } } });
+    }
+
+    return try locate_all(items, gpa);
 }
 
-pub fn part1(input: ParseOut, gpa: std.mem.Allocator) !Vec2 {
-    var using: std.AutoHashMapUnmanaged(Str, void) = .empty;
-    defer using.deinit(gpa);
-    return try locate(input, try Str.fromSlice("SHOVEL"), &using, gpa);
+pub fn part1(locations: ParseOut, gpa: std.mem.Allocator) !Vec2 {
+    _ = gpa;
+    return locations.get(try Str.fromSlice("SHOVEL")) orelse .{.x=0, .y=0};
 }
 
 const LError = error { ItemNotFound };
 
-fn locate(input: ParseOut, item: Str, 
-    using: *std.AutoHashMapUnmanaged(Str, void), gpa: std.mem.Allocator) (std.mem.Allocator.Error || LError) ! Vec2 {
-    std.debug.print("Looking for {s}\n", .{item.str()});
-    try using.put(gpa, item, {});
-    const relation = input.get(item) orelse 
-        return try locate_backup(input, item, using, gpa);
+fn locate(input: ParseOut, item: Str) !Vec2 {
+    const relation = input.get(item) orelse return LError.ItemNotFound;
     return switch (relation) {
         .at => |v| v,
-        .from => |p| p[0].plus(try locate(input, p[1], using, gpa)),
-        .between => |p| Vec2.split(try locate(input, p[0], using, gpa), 
-            try locate(input, p[1], using, gpa))
+        .from => |p| p[0].plus(try locate(input, p[1])),
+        .between => |p| Vec2.split(try locate(input, p[0]), 
+            try locate(input, p[1]))
     };
 }
 
@@ -143,18 +174,15 @@ fn locate_backup(input: ParseOut, item: Str,
     using: *std.AutoHashMapUnmanaged(Str, void), gpa: std.mem.Allocator) !Vec2 {
     // item is not a key in input, need to look for relations to invert that
     // involve item
-    std.debug.print("Backup on {s}\n", .{item.str()});
+    //std.debug.print("Backup on {s}\n", .{item.str()});
     var it = input.iterator();
     while (it.next()) |entry| {
         const base = entry.key_ptr.*;
         if (using.contains(base)) continue;
-        std.debug.print("{s} -> {any}\n", .{base.str(), entry.value_ptr.*});
+        // std.debug.print("{s} -> {any}\n", .{base.str(), entry.value_ptr.*});
         switch (entry.value_ptr.*) {
             .at => continue,
             .from => |from| {
-                if (base.eql(Str.fromSlice("BCDBRH") catch .empty)) {
-                    std.debug.print("BCDBRH -> {any}\n", .{from});
-                }
                 if (!from[1].eql(item)) continue;
                 return from[0].invert().plus(try locate(input, base, using, gpa));
             },
@@ -179,16 +207,16 @@ fn locate_backup(input: ParseOut, item: Str,
     return LError.ItemNotFound;
 }
 
-fn locate_all(input: ParseOut, gpa: std.mem.Allocator) 
-    !std.AutoHashMapUnmanaged(Str, Vec2) {
+fn locate_all(input: std.ArrayList(struct{Str, Relation}), gpa: std.mem.Allocator) 
+    !ParseOut {
     var locations: std.AutoHashMapUnmanaged(Str, Vec2) = .empty;
     errdefer locations.deinit(gpa);
 
     // Start by extracting all absolute positions
-    var it = input.iterator();
-    while (it.next()) |entry| {
-        switch (entry.value_ptr.*) {
-            .at => |v| try locations.put(gpa, entry.key_ptr.*, v),
+    for (input.items) |entry| {
+        const base, const relation = entry;
+        switch (relation) {
+            .at => |v| try locations.put(gpa, base, v),
             else => continue,
         }
     }
@@ -196,33 +224,41 @@ fn locate_all(input: ParseOut, gpa: std.mem.Allocator)
     var prev_count: usize = 0;
     while (prev_count != locations.count()) {
         prev_count = locations.count();
-        it = input.iterator();
-        while (it.next()) |entry| {
-            const base = entry.key_ptr.*;
-            switch (entry.value_ptr.*) {
+        for (input.items) |entry| {
+            const base, const relation = entry;
+            switch (relation) {
                 .at => continue,
                 .from => |from| {
-                    if (locations.contains(base)) {
+                    if (locations.contains(base) and locations.contains(from[1])) {
+                        continue;
+                    } else if (locations.contains(base)) {
                         try locations.put(gpa, from[1], 
-                            from[0].plus(locations.get(base).?));
+                            from[0].invert().plus(locations.get(base).?));
+                        std.debug.print("Located {s} via from\n", .{from[1].str()});
                     } else if (locations.contains(from[1])) {
                         try locations.put(gpa, base, 
-                            from[0].invert().plus(locations.get(from[1]).?));
+                            from[0].plus(locations.get(from[1]).?));
+                        std.debug.print("Located {s} via from\n", .{base.str()});
                     }
                 },
                 .between => |between| {
                     const B = locations.get(base);
                     const P1 = locations.get(between[0]);
                     const P2 = locations.get(between[1]);
-                    if (B != null and P1 != null) {
+                    if (B != null and P1 != null and P2 != null) {
+                        continue;
+                    } else if (B != null and P1 != null) {
                         try locations.put(gpa, between[1],
                             B.?.plus(B.?).plus(P1.?.invert()));
+                        std.debug.print("Located {s} via between\n", .{between[1].str()});
                     } else if (B != null and P2 != null) {
                         try locations.put(gpa, between[0],
                             B.?.plus(B.?).plus(P2.?.invert()));
+                        std.debug.print("Located {s} via between\n", .{between[0].str()});
                     } else if (P1 != null and P2 != null) {
                         try locations.put(gpa, base,
                             Vec2.split(P1.?, P2.?));
+                        std.debug.print("Located {s} via between\n", .{base.str()});
                     }
                 }
             }
@@ -234,10 +270,9 @@ fn locate_all(input: ParseOut, gpa: std.mem.Allocator)
     return locations;
 }
 
-pub fn part2(input: ParseOut, gpa: std.mem.Allocator) !Vec2 {
-    var using: std.AutoHashMapUnmanaged(Str, void) = .empty;
-    defer using.deinit(gpa);
-    return try locate(input, try Str.fromSlice("X"), &using, gpa);
+pub fn part2(locations: ParseOut, gpa: std.mem.Allocator) !Vec2 {
+    _ = gpa;
+    return locations.get(try Str.fromSlice("X")) orelse .{.x=0, .y=0};
 }
 
 fn print(map: std.AutoHashMapUnmanaged(Str, void)) void {
