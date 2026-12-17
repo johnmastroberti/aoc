@@ -1,6 +1,10 @@
 const std = @import("std");
 const aoc = @import("aoc");
 
+const ShortString = @import("day7.zig").ShortString;
+
+const Str = ShortString(32);
+
 const Password = struct {
     seed: std.ArrayList(u8) = .empty,
     start: u64 = 0,
@@ -30,33 +34,25 @@ pub fn parse(input: []const u8, gpa: std.mem.Allocator) !ParseOut {
     return password;
 }
 
-pub fn part1(input: ParseOut, gpa: std.mem.Allocator) !u64 {
-    var buffer: std.ArrayList(u8) = .empty;
-    defer buffer.deinit(gpa);
-    try buffer.appendSlice(gpa, input.seed.items);
-
-    var step: usize = 0;
-    while (buffer.items.len < input.start + input.length) {
-        const count = step + 1;
-        const new_slice = try buffer.addManyAsSlice(gpa, count);
-        @memcpy(new_slice, buffer.items[step..(step+count)]);
-        std.mem.reverse(u8, new_slice);
-        step += 1;
+pub fn part1(input: ParseOut, gpa: std.mem.Allocator) Str {
+    _ = gpa;
+    var result: Str = .empty;
+    for (input.start..(input.start+input.length)) |n| {
+        result.buffer[result.len] = getchar(input.seed.items, n);
+        result.len += 1;
     }
-
-    std.debug.print("{s}\n", .{buffer.items[input.start..(input.start+input.length)]});
-    return 0;
+    return result;
 }
 
-pub fn part2(input: ParseOut, gpa: std.mem.Allocator) !u64 {
-    var result: std.ArrayList(u8) = .empty;
-    defer result.deinit(gpa);
+pub fn part2(input: ParseOut, gpa: std.mem.Allocator) Str {
+    _ = gpa;
+    var result: Str = .empty;
     const offset = 100000000000000;
     for ((input.start+offset)..(input.start+offset+input.length)) |n| {
-        try result.append(gpa, getchar(input.seed.items, n));
+        result.buffer[result.len] = getchar(input.seed.items, n);
+        result.len += 1;
     }
-    std.debug.print("{s}\n", .{result.items});
-    return 0;
+    return result;
 }
 
 fn getchar(seed: []const u8, n: u256) u8 {

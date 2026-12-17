@@ -1,13 +1,13 @@
 const std = @import("std");
 const aoc = @import("aoc");
 
-fn ShortString(comptime maxlen: usize) type { return struct {
+pub fn ShortString(comptime maxlen: usize) type { return struct {
     const Self = @This();
     const Error = error { TooBig };
     buffer: [maxlen]u8,
     len: usize,
 
-    const empty: Self = .{.buffer = @splat(0), .len = 0};
+    pub const empty: Self = .{.buffer = @splat(0), .len = 0};
 
     pub fn fromSlice(slice: []const u8) !Self {
         var ret: Self = .empty;
@@ -30,6 +30,10 @@ fn ShortString(comptime maxlen: usize) type { return struct {
 
     pub fn eql(s1: Self, s2: Self) bool {
         return std.mem.eql(u8, s1.str(), s2.str());
+    }
+
+    pub fn format(self: *const Self, w: *std.Io.Writer) !void {
+        try w.print("{s}", .{self.str()});
     }
 };
 }
@@ -62,6 +66,10 @@ const Vec2 = struct {
 
     pub fn invert(v: Vec2) Vec2 {
         return .{ .x = -v.x, .y = -v.y };
+    }
+
+    pub fn format(self: Vec2, w: *std.Io.Writer) !void {
+        try w.print("<{}, {}>", .{self.x, self.y});
     }
 
 };

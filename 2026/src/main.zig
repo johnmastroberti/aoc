@@ -33,11 +33,29 @@ pub fn main(init: std.process.Init) !void {
     try stdout_writer.print("Day\tPart 1\tPart 2\n", .{});
     inline for (days, 1..) |Day, N| {
         if (aoc.runDay(Day, N, arena, io)) |parts| {
-            try stdout_writer.print("{}\t{}\t{}\n", .{N, parts[0], parts[1]});
+            try stdout_writer.print("{}", .{N});
+            try do_print(stdout_writer, parts[0]);
+            try do_print(stdout_writer, parts[1]);
+            try stdout_writer.print("\n", .{});
         } else |err| {
             try stdout_writer.print("{}\tFAILED: {any}\n", .{N, err});
         }
         try stdout_writer.flush();
+    }
+}
+
+fn do_print(w: *Io.Writer, value: anytype) !void {
+    const T = @TypeOf(value);
+    switch(@typeInfo(T)) {
+        .@"struct" => |s| {
+            for (s.decl_names) |f| {
+                if (std.mem.eql(u8, f, "format"))
+                    try w.print("\t{f}", .{value});
+            }
+        },
+        else => {
+            try w.print("\t{}", .{value});
+        },
     }
 }
 

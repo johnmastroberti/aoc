@@ -43,10 +43,11 @@ fn UnwrappedReturnType(F: type) type {
 fn call_part(comptime partfn: anytype, input: anytype, gpa: anytype) 
     !UnwrappedReturnType(@TypeOf(partfn)) {
     const Part = @typeInfo(@TypeOf(partfn));
-    if (Part.@"fn".return_type.? == u64) {
-        return partfn(input, gpa);
-    } else {
-        return try partfn(input, gpa);
+    switch (@typeInfo(Part.@"fn".return_type.?)) {
+        .error_union => {
+            return try partfn(input, gpa);
+        },
+        else => return partfn(input, gpa),
     }
 }
 
