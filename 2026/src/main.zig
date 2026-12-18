@@ -13,6 +13,7 @@ const days = [_]type {
     @import("day7.zig"),
     @import("day8.zig"),
     @import("day9.zig"),
+    @import("day10.zig"),
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -32,6 +33,7 @@ pub fn main(init: std.process.Init) !void {
             try do_print(stdout_writer, parts[1]);
             try stdout_writer.print("\n", .{});
         } else |err| {
+            std.debug.dumpErrorReturnTrace(@errorReturnTrace().?);
             try stdout_writer.print("{}\tFAILED: {any}\n", .{N, err});
         }
         try stdout_writer.flush();

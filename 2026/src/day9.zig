@@ -125,6 +125,23 @@ const Neighbors = struct {
 
         return null;
     }
+
+    pub fn supports(n: Neighbors, d: Dir) bool {
+        return switch (d) {
+            .Up => !n.up.blocks(.Down),
+            .Down => !n.down.blocks(.Up),
+            .Left => !n.left.blocks(.Right),
+            .Right => !n.right.blocks(.Left),
+        };
+    }
+
+    pub fn feasible(n: Neighbors, c: Cell) bool {
+        // Returns true if c could possibly be the center cell
+        return switch (c) {
+            .trace => |t| n.supports(t[0]) and n.supports(t[1]),
+            else => true,
+        };
+    }
 };
 
 const GuessError = error { Incomplete, Inconsistent };
@@ -169,6 +186,15 @@ const Grid = struct {
         return &g.cells.items[row * g.width + col];
     }
 
+    pub fn locate(g: Grid, cell: *Cell) !struct {u64, u64} {
+        const index = cell - &g.cells.items[0];
+        if (index > g.cells.items.len)
+            return Error.OutOfBounds;
+        const row: u64 = @intCast(@divFloor(index, g.width));
+        const col: u64 = @intCast(index - row * g.width);
+        return .{row, col};
+    }
+
     pub fn neighbors(g: Grid, row: u64, col: u64) Neighbors {
         return .{
             .up = g.get(row-%1, col) catch .{ .obstruction = {} },
@@ -211,7 +237,8 @@ const Grid = struct {
         var visited: std.ArrayList(bool) = .empty;
         defer visited.deinit(gpa);
         try visited.appendNTimes(gpa, false, g.width * g.height);
-        var curr: *Cell = &g.cells.items[0];
+        const start = g.getPtr(0,0) catch unreachable;
+        var curr: *Cell = start;
         var prev_dir: Dir = .Up;
         var row: usize = 0;
         var col: usize = 0;
@@ -237,9 +264,16 @@ const Grid = struct {
                 },
                 else => return GuessError.Inconsistent,
             }
+            if (curr == start) break; // Circuit completed
         }
-        if (!std.mem.allEqual(bool, visited.items, true) or 
-            curr != g.getPtr(0, 0) catch unreachable) {
+        // Mark all obstructions as visited
+        for (g.cells.items, 0..) |cell, n| {
+            switch (cell) {
+                .obstruction => visited.items[n] = true,
+                else => continue,
+            }
+        }
+        if (!std.mem.allEqual(bool, visited.items, true)) {
             return GuessError.Inconsistent;
         }
     }
@@ -323,23 +357,31 @@ fn fix_cell(grid: Grid, row: u64, col: u64) !bool {
 }
 
 pub fn part2(grid: ParseOut, gpa: std.mem.Allocator) !u64 {
-    try guess_complete(grid, gpa);
-    return try grid.score();
+    // try guess_complete(grid, gpa);
+    // return try grid.score();
+    _ = grid;
+    _ = gpa;
+    return 0;
 }
-
 
 fn guess_complete(grid: Grid, gpa: std.mem.Allocator) !void {
     // Tries all possibilities for the first damaged trace,
     // and then tries to deduce the rest of the traces
+    // std.debug.print("Enter guess_complete\n", .{});
     var scratch: Grid = try grid.clone(gpa);
     defer scratch.deinit(gpa);
     const first_damaged = scratch.first_damaged() 
-        orelse return GuessError.Inconsistent;
+        orelse return;
+    const row, const col = scratch.locate(first_damaged) catch unreachable;
+    const neighbors = scratch.neighbors(row, col);
     const options = "-|FJL7";
     for (options) |o| {
-        first_damaged.* = Cell.parse(o) catch unreachable;
+        const guess = Cell.parse(o) catch unreachable;
+        if (!neighbors.feasible(guess)) continue;
+        // std.debug.print("Guessing {c} in cell {}\n", .{ o, first_damaged - &grid.cells.items[0] });
+        first_damaged.* = guess;
         try deduce_cells(scratch);
-        std.debug.print("{f}", .{ scratch });
+        // std.debug.print("{f}", .{ scratch });
         if (scratch.check(gpa)) |_| {
             // This grid is complete and consistent, transfer up to caller
             @memcpy(grid.cells.items, scratch.cells.items);
@@ -347,17 +389,30 @@ fn guess_complete(grid: Grid, gpa: std.mem.Allocator) !void {
         } else |err| {
             switch (err) {
                 GuessError.Incomplete => {
-                    std.debug.print("Incomplete\n", .{});
+                    // std.debug.print("Incomplete\n", .{});
                     if (guess_complete(scratch, gpa)) |_| {
                         @memcpy(grid.cells.items, scratch.cells.items);
                         return;
                     } else |err2| {
-                        return err2;
+                        if (err2 == GuessError.Inconsistent) {
+                            @memcpy(scratch.cells.items, grid.cells.items);
+                            continue;
+                        } else {
+                            return err2;
+                        }
+                        // switch (err2) {
+                            // GuessError.Inconsistent => {
+                                // // Roll back guess and try again
+                                // @memcpy(scratch.cells.items, grid.cells.items);
+                                // continue;
+                            // },
+                            // else => return err2,
+                        // }
                     }
                     
                 },
                 GuessError.Inconsistent => {
-                    std.debug.print("Inconsistent\n", .{});
+                    // std.debug.print("Inconsistent\n", .{});
                     // Need to roll back our guess
                     @memcpy(scratch.cells.items, grid.cells.items);
                 },
